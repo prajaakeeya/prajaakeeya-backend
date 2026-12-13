@@ -18,6 +18,16 @@ import * as jwt from "jsonwebtoken";
 
 dotenv.config();
 
+// Hard refusal in production: this script mints working tokens for any user
+// (including admins) from the live JWT_SECRET. It must never be runnable
+// against a production environment, even if copied onto a server.
+if (process.env.NODE_ENV === "production") {
+  console.error(
+    "Refusing to run gen-token in production (NODE_ENV=production).",
+  );
+  process.exit(1);
+}
+
 interface UserRow {
   id: number;
   role: string;
