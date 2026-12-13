@@ -2,6 +2,7 @@ import {
   Injectable,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   Inject,
   forwardRef,
@@ -54,6 +55,79 @@ export class VotesService {
       throw new BadRequestException(
         "This aspirant has withdrawn candidacy and cannot receive votes",
       );
+
+    // A candidate cannot vote for themselves in the primary.
+    if (aspirant.userId != null && aspirant.userId === userId)
+      throw new ForbiddenException("You cannot vote for yourself");
+
+    // Election scoping: the aspirant must be contesting in the election of
+    // the active voting window. The web client only lists candidates for
+    // the selected election/constituency, but the API must enforce it too —
+    // otherwise any aspirantId from any election/ward can receive votes in
+    // whatever window happens to be open. Legacy rows missing either id
+    // are not blocked by this check.
+    if (
+      activeWindow.electionId != null &&
+      aspirant.electionId != null &&
+      Number(aspirant.electionId) !== Number(activeWindow.electionId)
+    )
+      throw new BadRequestException(
+        "This aspirant is not contesting in the active election",
+      );
+
+    // Constituency scoping: when the aspirant carries a constituencyId, the
+    // voter must have that constituency saved for the window's election
+    // type (users participate at multiple governance levels, so membership
+    // in their saved constituency for that level is the rule). For
+    // municipal-corporation elections with both ward ids present, the ward
+    // must also match. Legacy rows without these ids are not blocked.
+    const electionType = activeWindow.election?.type;
+    if (
+      aspirant.constituencyId != null ||
+      electionType === "municipal_corporation"
+    ) {
+      const voter = await this.usersService.findById(userId);
+      if (aspirant.constituencyId != null) {
+        const constituencyFieldByType: Record<string, string> = {
+          lok_sabha: "lokSabhaConstituencyId",
+          state_assembly: "stateAssemblyConstituencyId",
+          municipal_corporation: "municipalCorporationConstituencyId",
+          gram_panchayat: "gramPanchayatConstituencyId",
+        };
+        const field =
+          electionType != null
+            ? constituencyFieldByType[electionType]
+            : undefined;
+        const voterConstituencyId = field
+          ? (voter as unknown as Record<string, unknown> | null)?.[field]
+          : undefined;
+        const inScope = field
+          ? Number(voterConstituencyId) === Number(aspirant.constituencyId)
+          : [
+              voter?.lokSabhaConstituencyId,
+              voter?.stateAssemblyConstituencyId,
+              voter?.municipalCorporationConstituencyId,
+              voter?.gramPanchayatConstituencyId,
+            ].some(
+              (saved) =>
+                saved != null &&
+                Number(saved) === Number(aspirant.constituencyId),
+            );
+        if (!inScope)
+          throw new BadRequestException(
+            "You can only vote for aspirants in your constituency",
+          );
+      }
+      if (
+        electionType === "municipal_corporation" &&
+        aspirant.wardId != null &&
+        voter?.wardId != null &&
+        Number(aspirant.wardId) !== Number(voter.wardId)
+      )
+        throw new BadRequestException(
+          "You can only vote for aspirants in your ward",
+        );
+    }
 
     // Check if user has any interaction
     const hasInteracted = await this.usersService.hasAnyInteraction(userId);

@@ -6,6 +6,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AspirantDiscussionMessage } from "./aspirant-discussion-message.entity";
+import { Aspirant } from "../aspirants/aspirant.entity";
 import { CreateAspirantDiscussionMessageDto } from "./dto/create-aspirant-discussion-message.dto";
 import { GetAspirantDiscussionMessagesDto } from "./dto/get-aspirant-discussion-messages.dto";
 
@@ -14,6 +15,8 @@ export class AspirantDiscussionService {
   constructor(
     @InjectRepository(AspirantDiscussionMessage)
     private readonly messageRepo: Repository<AspirantDiscussionMessage>,
+    @InjectRepository(Aspirant)
+    private readonly aspirantRepo: Repository<Aspirant>,
   ) {}
 
   async createMessage(
@@ -26,6 +29,18 @@ export class AspirantDiscussionService {
     if (userRole !== "aspirant") {
       throw new ForbiddenException(
         "Only aspirants can post messages in the discussion room",
+      );
+    }
+    // The room is identified by the path aspirantId, and messages are
+    // displayed under that aspirant's name — so the caller must own that
+    // aspirant profile. Without this check any aspirant-role account could
+    // post as any other aspirant (impersonation).
+    const aspirant = await this.aspirantRepo.findOne({
+      where: { id: aspirantId },
+    });
+    if (!aspirant || aspirant.userId !== userId) {
+      throw new ForbiddenException(
+        "You can only post messages to your own aspirant discussion room",
       );
     }
     const message = this.messageRepo.create({

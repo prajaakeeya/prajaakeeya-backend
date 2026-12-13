@@ -531,6 +531,9 @@ export class UsersService {
       throw new NotFoundException("User not found");
     }
 
+    const previousRole = user.role;
+    const previousIsBlocked = user.isBlocked;
+
     // Update fields
     if (dto.name !== undefined) user.name = dto.name;
     if (dto.phone !== undefined) {
@@ -571,7 +574,20 @@ export class UsersService {
     if (dto.gramPanchayatConstituencyId !== undefined)
       user.gramPanchayatConstituencyId = dto.gramPanchayatConstituencyId;
 
-    return repo.save(user);
+    const saved = await repo.save(user);
+
+    // A role or block change must invalidate outstanding tokens, exactly as
+    // blockUser/unblockUser do — otherwise a blocked/demoted user's existing
+    // JWT (which carries stale role/isBlocked claims) stays valid until
+    // expiry, and a promoted user's old tokens keep their previous role.
+    if (
+      saved.role !== previousRole ||
+      Boolean(saved.isBlocked) !== Boolean(previousIsBlocked)
+    ) {
+      await this.revokeAllSessions(id).catch(() => undefined);
+    }
+
+    return saved;
   }
 
   async updateConstituencies(

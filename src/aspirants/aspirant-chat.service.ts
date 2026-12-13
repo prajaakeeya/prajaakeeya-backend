@@ -29,6 +29,18 @@ export class AspirantChatService {
     aspirantId: number,
     dto: CreateAspirantMessageDto,
   ) {
+    // The room must belong to a real aspirant who has not disabled chat.
+    // allowChat is the aspirant's explicit contact permission (the web UI
+    // hides the chat button when it is false); enforce it server-side too.
+    const targetAspirant = await this.aspirantRepo.findOne({
+      where: { id: aspirantId },
+    });
+    if (!targetAspirant) {
+      throw new NotFoundException("Aspirant not found");
+    }
+    if (targetAspirant.allowChat === false) {
+      throw new ForbiddenException("This aspirant has disabled chat");
+    }
     const message = this.repo.create({
       content: dto.content,
       userId,
@@ -85,8 +97,16 @@ export class AspirantChatService {
       take: limit,
     });
 
+    // Message.user is eager-loaded, so returning entities verbatim would
+    // serialize the sender's full User record (email, phone, EPIC, …) to
+    // every reader of the room. Clients only display the sender's name —
+    // map to that safe projection (same pattern as the discussion room).
+    const data = messages.map((m) =>
+      m.user ? { ...m, user: { id: m.user.id, name: m.user.name } } : m,
+    );
+
     return {
-      data: messages,
+      data,
       meta: {
         total,
         page,

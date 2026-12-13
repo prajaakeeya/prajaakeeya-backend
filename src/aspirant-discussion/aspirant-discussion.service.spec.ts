@@ -13,8 +13,18 @@ import { AspirantDiscussionService } from "./aspirant-discussion.service";
  */
 
 // Build the service with whatever repo mock a given test cares about.
-function buildService(repo: Record<string, any> = {}): any {
-  return new AspirantDiscussionService(repo as any);
+// By default the aspirant repo resolves any id to a profile owned by user
+// 56 (the happy-path caller used below); tests override it as needed.
+function buildService(repo: Record<string, any> = {}, aspirantRepo?: any): any {
+  return new AspirantDiscussionService(
+    repo as any,
+    (aspirantRepo ?? {
+      findOne: jest.fn(async ({ where }: any) => ({
+        id: where.id,
+        userId: 56,
+      })),
+    }) as any,
+  );
 }
 
 // Minimal chainable QueryBuilder stub whose terminal getManyAndCount()
@@ -70,6 +80,32 @@ describe("AspirantDiscussionService — createMessage()", () => {
     expect(result).toEqual(
       expect.objectContaining({ id: 99, content: "Road work update" }),
     );
+  });
+
+  it("rejects posting as a different aspirant (path aspirantId owned by someone else)", async () => {
+    const create = jest.fn();
+    const service = buildService(
+      { create, save: jest.fn() },
+      { findOne: jest.fn(async () => ({ id: 42, userId: 999 })) },
+    );
+
+    await expect(
+      service.createMessage(56, "aspirant", 42, { content: "vote for me" }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("rejects posting to a non-existent aspirant room", async () => {
+    const create = jest.fn();
+    const service = buildService(
+      { create, save: jest.fn() },
+      { findOne: jest.fn(async () => null) },
+    );
+
+    await expect(
+      service.createMessage(56, "aspirant", 4242, { content: "hello" }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(create).not.toHaveBeenCalled();
   });
 });
 

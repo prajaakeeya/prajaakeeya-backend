@@ -39,6 +39,9 @@ describe("VotesService — castVote()", () => {
     };
     const usersService = {
       hasAnyInteraction: jest.fn(async () => over.hasInteracted ?? true),
+      findById: jest.fn(async () =>
+        over.voter === undefined ? { id: userId } : over.voter,
+      ),
     };
     const aspirantsService = {
       findOne: jest.fn(async () =>
@@ -99,6 +102,106 @@ describe("VotesService — castVote()", () => {
       votingWindowId: 1,
     });
     expect(repo.save).toHaveBeenCalled();
+    expect(saved).toEqual(
+      expect.objectContaining({ aspirantId: 7, userId: 1, votingWindowId: 1 }),
+    );
+  });
+
+  it("rejects a vote for an aspirant contesting a different election", async () => {
+    const { service } = setup({
+      activeWindow: {
+        id: 1,
+        electionId: 111,
+        election: { type: "municipal_corporation" },
+      },
+      aspirant: {
+        id: 7,
+        isActive: true,
+        wardId: 3,
+        electionId: 222,
+        constituencyId: 555,
+        userId: 70,
+      },
+      voter: { id: 1, municipalCorporationConstituencyId: 555, wardId: 3 },
+    });
+    await expect(service.castVote(userId, dto)).rejects.toThrow(
+      "not contesting in the active election",
+    );
+  });
+
+  it("rejects a self-vote", async () => {
+    const { service } = setup({
+      aspirant: { id: 7, isActive: true, wardId: 3, userId: 1 },
+    });
+    await expect(service.castVote(userId, dto)).rejects.toThrow(
+      "cannot vote for yourself",
+    );
+  });
+
+  it("rejects a vote for an aspirant outside the voter's constituency", async () => {
+    const { service } = setup({
+      activeWindow: {
+        id: 1,
+        electionId: 111,
+        election: { type: "municipal_corporation" },
+      },
+      aspirant: {
+        id: 7,
+        isActive: true,
+        wardId: 3,
+        electionId: 111,
+        constituencyId: 555,
+        userId: 70,
+      },
+      voter: { id: 1, municipalCorporationConstituencyId: 999, wardId: 3 },
+    });
+    await expect(service.castVote(userId, dto)).rejects.toThrow(
+      "only vote for aspirants in your constituency",
+    );
+  });
+
+  it("rejects a vote for an aspirant in a different ward (municipal election)", async () => {
+    const { service } = setup({
+      activeWindow: {
+        id: 1,
+        electionId: 111,
+        election: { type: "municipal_corporation" },
+      },
+      aspirant: {
+        id: 7,
+        isActive: true,
+        wardId: 3,
+        electionId: 111,
+        constituencyId: 555,
+        userId: 70,
+      },
+      voter: { id: 1, municipalCorporationConstituencyId: 555, wardId: 8 },
+    });
+    await expect(service.castVote(userId, dto)).rejects.toThrow(
+      "only vote for aspirants in your ward",
+    );
+  });
+
+  it("accepts an in-scope vote in the voter's constituency and ward", async () => {
+    const { service } = setup({
+      activeWindow: {
+        id: 1,
+        electionId: 111,
+        election: { type: "municipal_corporation" },
+      },
+      aspirant: {
+        id: 7,
+        isActive: true,
+        wardId: 3,
+        electionId: 111,
+        constituencyId: 555,
+        userId: 70,
+      },
+      voter: { id: 1, municipalCorporationConstituencyId: 555, wardId: 3 },
+    });
+
+    const saved = await service.castVote(userId, dto);
+
     expect(saved).toEqual(
       expect.objectContaining({ aspirantId: 7, userId: 1, votingWindowId: 1 }),
     );

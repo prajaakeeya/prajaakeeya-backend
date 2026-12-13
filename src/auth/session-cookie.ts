@@ -14,11 +14,13 @@ export const SESSION_COOKIE_NAME = "session";
 export const REFRESH_COOKIE_NAME = "refresh_token";
 
 /**
- * Path the refresh cookie is scoped to: the API global prefix (`/api`) + the
- * refresh route. The browser only ever sends the refresh token to this one
- * endpoint, keeping it out of every other request.
+ * Path the refresh cookie is scoped to: the auth route prefix. It must cover
+ * every endpoint that reads the refresh token — POST /api/auth/refresh AND
+ * POST /api/auth/logout (logout revokes the session server-side from the
+ * refresh cookie). Scoping it to /api/auth/refresh alone meant browsers
+ * never sent the cookie to /logout, so logout silently skipped revocation.
  */
-export const REFRESH_COOKIE_PATH = "/api/auth/refresh";
+export const REFRESH_COOKIE_PATH = "/api/auth";
 
 /** Access token is short-lived (~15m); the cookie is a session cookie sized to it. */
 const SESSION_MAX_AGE_MS = 15 * 60 * 1000;

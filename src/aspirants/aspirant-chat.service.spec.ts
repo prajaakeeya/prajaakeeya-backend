@@ -137,16 +137,29 @@ describe("AspirantChatService", () => {
       );
     });
 
-    it("skips the notification when the aspirant is not found", async () => {
-      const { service, notificationsService } = buildService({
+    it("throws NotFound and saves nothing when the aspirant room does not exist", async () => {
+      const { service, repo, notificationsService } = buildService({
         aspirant: null,
       });
 
-      await service.createMessage(1, 7, { content: "ghost room" });
-
+      await expect(
+        service.createMessage(1, 7, { content: "ghost room" }),
+      ).rejects.toThrow(NotFoundException);
+      expect(repo.save).not.toHaveBeenCalled();
       expect(
         notificationsService.notifyAspirantChatMessage,
       ).not.toHaveBeenCalled();
+    });
+
+    it("rejects messages when the aspirant has disabled chat (allowChat=false)", async () => {
+      const { service, repo } = buildService({
+        aspirant: { id: 7, name: "Asha", userId: 42, allowChat: false },
+      });
+
+      await expect(
+        service.createMessage(1, 7, { content: "hello" }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(repo.save).not.toHaveBeenCalled();
     });
 
     it("still returns the saved message when notification fan-out throws (best-effort)", async () => {
@@ -185,6 +198,33 @@ describe("AspirantChatService", () => {
         data: rows,
         meta: { total: 2, page: 1, limit: 50, totalPages: 1 },
       });
+    });
+
+    it("strips sender PII (eager User) down to id+name", async () => {
+      const leaky = {
+        id: 5,
+        content: "hi",
+        userId: 56,
+        aspirantId: 7,
+        user: {
+          id: 56,
+          name: "Citizen X",
+          email: "citizen@example.com",
+          phone: "9999999999",
+          epicId: "ABC1234567",
+          role: "voter",
+        },
+      };
+      const { service } = buildService({
+        repo: { findAndCount: jest.fn(async () => [[leaky], 1]) },
+      });
+
+      const result = await service.getMessages(7, {});
+
+      expect(result.data[0].user).toEqual({ id: 56, name: "Citizen X" });
+      expect(result.data[0]).toEqual(
+        expect.objectContaining({ id: 5, content: "hi", userId: 56 }),
+      );
     });
 
     it("computes skip and totalPages from page/limit", async () => {

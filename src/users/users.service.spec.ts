@@ -130,3 +130,64 @@ describe("UsersService — findAllVoters() pagination + shaping", () => {
     );
   });
 });
+
+describe("UsersService — updateUser() session revocation", () => {
+  function buildUpdateService(user: any, revokeAllSessions: any) {
+    return makeService({
+      repo: {
+        findOne: jest.fn(async () => user),
+        save: jest.fn(async (u: any) => u),
+      },
+      aspirantRepo: { findOne: jest.fn(async () => null) },
+      revokeAllSessions,
+    });
+  }
+
+  it("revokes sessions when the role changes", async () => {
+    const revokeAllSessions = jest.fn(async () => 2);
+    const service = buildUpdateService(
+      { id: 5, role: "voter", isBlocked: false },
+      revokeAllSessions,
+    );
+
+    await service.updateUser(5, { role: "admin" });
+
+    expect(revokeAllSessions).toHaveBeenCalledWith(5);
+  });
+
+  it("revokes sessions when the block status changes", async () => {
+    const revokeAllSessions = jest.fn(async () => 2);
+    const service = buildUpdateService(
+      { id: 5, role: "voter", isBlocked: false },
+      revokeAllSessions,
+    );
+
+    await service.updateUser(5, { isBlocked: true });
+
+    expect(revokeAllSessions).toHaveBeenCalledWith(5);
+  });
+
+  it("does not revoke sessions for unrelated field changes", async () => {
+    const revokeAllSessions = jest.fn(async () => 2);
+    const service = buildUpdateService(
+      { id: 5, role: "voter", isBlocked: false },
+      revokeAllSessions,
+    );
+
+    await service.updateUser(5, { name: "Renamed" });
+
+    expect(revokeAllSessions).not.toHaveBeenCalled();
+  });
+
+  it("does not revoke when the same role/block values are re-sent", async () => {
+    const revokeAllSessions = jest.fn(async () => 2);
+    const service = buildUpdateService(
+      { id: 5, role: "voter", isBlocked: false },
+      revokeAllSessions,
+    );
+
+    await service.updateUser(5, { role: "voter", isBlocked: false });
+
+    expect(revokeAllSessions).not.toHaveBeenCalled();
+  });
+});
