@@ -102,6 +102,47 @@ describe("ForumService — getWardMessages()", () => {
       totalPages: 0,
     });
   });
+
+  it("strips sender PII (eager User) down to id+name", async () => {
+    const leaky = {
+      id: 3,
+      content: "ward road work",
+      userId: 56,
+      wardId: 9,
+      user: {
+        id: 56,
+        name: "Citizen X",
+        email: "citizen@example.com",
+        phone: "9999999999",
+        epicId: "ABC1234567",
+        voterEpic: "ABC1234567",
+        role: "voter",
+      },
+    };
+    const findAndCount = jest.fn(async () => [[leaky], 1]);
+    const service = buildService({ messageRepo: { findAndCount } });
+
+    const result = await service.getWardMessages(9, { page: 1, limit: 50 });
+
+    expect(result.data[0].user).toEqual({ id: 56, name: "Citizen X" });
+    expect(result.data[0]).toEqual(
+      expect.objectContaining({
+        id: 3,
+        content: "ward road work",
+        userId: 56,
+      }),
+    );
+  });
+
+  it("leaves messages without a loaded user untouched", async () => {
+    const bare = { id: 4, content: "no user", userId: 57, wardId: 9 };
+    const findAndCount = jest.fn(async () => [[bare], 1]);
+    const service = buildService({ messageRepo: { findAndCount } });
+
+    const result = await service.getWardMessages(9, {});
+
+    expect(result.data[0]).toEqual(bare);
+  });
 });
 
 describe("ForumService — deleteMessage()", () => {

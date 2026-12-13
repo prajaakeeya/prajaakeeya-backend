@@ -36,8 +36,15 @@ export class ForumService {
       take: limit,
     });
 
+    // Message.user is eager-loaded; returning entities verbatim would leak
+    // each sender's full User record (email, phone, EPIC, …) to any reader
+    // of the ward forum. Map to the name-only projection clients display.
+    const data = messages.map((m) =>
+      m.user ? { ...m, user: { id: m.user.id, name: m.user.name } } : m,
+    );
+
     return {
-      data: messages,
+      data,
       meta: {
         total,
         page,
