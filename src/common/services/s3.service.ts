@@ -6,7 +6,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { fromInstanceMetadata } from '@smithy/credential-provider-imds';
+import { fromInstanceMetadata } from "@smithy/credential-provider-imds";
 import { ConfigService } from "@nestjs/config";
 import { basename, extname } from "path";
 
@@ -22,14 +22,21 @@ export class S3Service {
 
   constructor(private readonly configService: ConfigService) {
     const accessKeyId = this.configService.get<string>("AWS_ACCESS_KEY_ID");
-    const secretAccessKey = this.configService.get<string>("AWS_SECRET_ACCESS_KEY");
+    const secretAccessKey = this.configService.get<string>(
+      "AWS_SECRET_ACCESS_KEY",
+    );
     if (!!accessKeyId !== !!secretAccessKey) {
-      throw new Error("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set together");
+      throw new Error(
+        "AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set together",
+      );
     }
     this.s3Client = new S3Client({
       region: this.configService.get("AWS_REGION") || "ap-south-1",
       // Without a static pair, use EC2 instance metadata instead of the default chain.
-      credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : fromInstanceMetadata(),
+      credentials:
+        accessKeyId && secretAccessKey
+          ? { accessKeyId, secretAccessKey }
+          : fromInstanceMetadata(),
     });
     this.bucketName =
       this.configService.get("AWS_S3_BUCKET_NAME") || "prajaakeeya";
