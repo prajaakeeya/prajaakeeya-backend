@@ -40,13 +40,15 @@ class EnvironmentVariables {
   @IsOptional()
   JWT_REFRESH_EXPIRES_IN?: string;
 
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  AWS_ACCESS_KEY_ID!: string;
+  AWS_ACCESS_KEY_ID?: string;
 
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  AWS_SECRET_ACCESS_KEY!: string;
+  AWS_SECRET_ACCESS_KEY?: string;
 
   @IsString()
   @IsNotEmpty()

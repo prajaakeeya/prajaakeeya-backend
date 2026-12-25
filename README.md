@@ -161,7 +161,8 @@ variables the app reads. **Never commit real secrets** — `.env` is gitignored.
 ### AWS — storage (S3 / CloudFront)
 | Variable | Description |
 |---|---|
-| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 credentials. |
+| `AWS_REGION` | AWS region. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Optional static pair; set both or omit both (not blank). Otherwise S3 uses EC2 instance metadata, not the default chain. Verify the role and upload access. |
 | `AWS_S3_BUCKET_NAME` | Bucket for uploaded media. |
 | `AWS_CLOUDFRONT_DOMAIN` | CDN domain used to build public media URLs (optional). |
 
